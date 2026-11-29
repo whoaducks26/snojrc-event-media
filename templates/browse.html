@@ -15,7 +15,7 @@
 <div class="heading">
   <h1>{{ title }}</h1>
   {% if rel and total %}
-    <a class="btn" href="{{ url_for('download_zip', rel=rel) }}">Download all ({{ total }})</a>
+    <a class="btn primary" href="{{ url_for('download_zip', rel=rel) }}">Download all ({{ total }})</a>
   {% endif %}
 </div>
 
@@ -41,7 +41,7 @@
   </form>
 
   <form method="post" action="{{ url_for('delete', rel=rel) }}" class="row"
-        onsubmit="return confirm('Delete “{{ title }}” and everything inside it? This cannot be undone.')">
+        onsubmit='return confirm({{ ("Delete “" ~ title ~ "” and everything inside it? This cannot be undone.")|tojson }})'>
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <button class="btn danger">Delete this folder</button>
   </form>

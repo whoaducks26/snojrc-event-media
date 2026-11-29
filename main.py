@@ -80,6 +80,10 @@ with sqlite3.connect(TAGS_DB) as _conn:
         " PRIMARY KEY (path, tag))"
     )
     _conn.execute("CREATE INDEX IF NOT EXISTS photo_tags_tag ON photo_tags (tag)")
+    # Every tag that exists: added on Manage tags, or ever put on a photo. A tag stays here (and keeps
+    # being suggested) when its last photo loses it, until an admin deletes it on Manage tags.
+    _conn.execute("CREATE TABLE IF NOT EXISTS saved_tags (tag TEXT PRIMARY KEY COLLATE NOCASE)")
+    _conn.execute("INSERT OR IGNORE INTO saved_tags (tag) SELECT DISTINCT tag FROM photo_tags")
 _conn.close()
 
 
@@ -254,7 +258,7 @@ def tags_for(rels: list[str]) -> dict[str, list[str]]:
     return found
 
 
-def popular_tags(rel: str, limit: int = 40) -> list[tuple[str, int]]:
+def popular_tags(rel: str, limit: int = 500) -> list[tuple[str, int]]:
     where, params = in_scope(rel)
     if HIDDEN_TAGS and not is_admin():
         # Don't advertise the hidden tag, and don't count hidden photos under other tags.
@@ -287,17 +291,26 @@ def hidden_from_visitors(rel: str) -> set[str]:
     return {path for (path,) in rows}
 
 
-def add_tags(rels: list[str], tags: list[str]):
+def existing_spelling(conn: sqlite3.Connection, tag: str):
+    """How a tag is already written (on photos, or in the saved list), or None if it's new."""
+    row = conn.execute(
+        "SELECT tag FROM photo_tags WHERE tag = ? UNION ALL SELECT tag FROM saved_tags WHERE tag = ? LIMIT 1",
+        [tag, tag],
+    ).fetchone()
+    return row[0] if row else None
+
+
+def add_tags(rels: list[str], tags: list[str]) -> list[str]:
+    """Tag photos; returns the tags as actually stored."""
     with db() as conn:
         # Reuse the spelling already in use, so 'china' added later still shows as 'China'.
-        tags = [
-            (row[0] if (row := conn.execute("SELECT tag FROM photo_tags WHERE tag = ? LIMIT 1", [t]).fetchone()) else t)
-            for t in tags
-        ]
+        tags = [existing_spelling(conn, t) or t for t in tags]
         conn.executemany(
             "INSERT OR IGNORE INTO photo_tags (path, tag) VALUES (?, ?)",
             [(rel, tag) for rel in rels for tag in tags],
         )
+        conn.executemany("INSERT OR IGNORE INTO saved_tags (tag) VALUES (?)", [(t,) for t in tags])
+    return tags
 
 
 def remove_tags(rels: list[str], tags: list[str]):
@@ -373,10 +386,16 @@ def inject_globals():
 
 
 def all_tags() -> list[str]:
-    """Suggestions for tag boxes. Admins always get the hidden tag offered too."""
+    """Suggestions for tag boxes. Admins also get saved tags not used yet, and the hidden tag;
+    visitors only get tags that will actually find photos."""
     tags = [tag for tag, _ in popular_tags("", limit=500)]
     if is_admin():
-        tags += [t for t in HIDDEN_TAGS if t.lower() not in {x.lower() for x in tags}]
+        saved = [tag for (tag,) in db().execute("SELECT tag FROM saved_tags ORDER BY tag")]
+        seen = {t.lower() for t in tags}
+        for t in saved + HIDDEN_TAGS:
+            if t.lower() not in seen:
+                seen.add(t.lower())
+                tags.append(t)
     return tags
 
 
@@ -610,7 +629,10 @@ def edit_tags():
         abort(400)
 
     if photos and tags:
-        (add_tags if action == "add" else remove_tags)(photos, tags)
+        if action == "add":
+            tags = add_tags(photos, tags)
+        else:
+            remove_tags(photos, tags)
 
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return jsonify(tags=tags_for(photos))
@@ -622,6 +644,103 @@ def edit_tags():
         verb = "Added" if action == "add" else "Removed"
         flash(f"{verb} “{', '.join(tags)}” on {len(photos)} photo{'' if len(photos) == 1 else 's'}.", "ok")
     return redirect(safe_next(request.form.get("next", ""), url_for("browse")))
+
+
+def photos_text(n: int) -> str:
+    return f"{n} photo{'' if n == 1 else 's'}"
+
+
+def on_photos(n: int) -> str:
+    return f" on {photos_text(n)}" if n else ""
+
+
+@app.route("/admin/manage-tags")
+@admin_required
+def manage_tags():
+    # Tags on photos, plus saved tags that no photo has yet (count 0).
+    rows = db().execute(
+        "SELECT tag, SUM(n) FROM ("
+        " SELECT tag, COUNT(*) AS n FROM photo_tags GROUP BY tag"
+        " UNION ALL SELECT tag, 0 FROM saved_tags"
+        ") GROUP BY tag ORDER BY tag"
+    ).fetchall()
+    tags = [{"name": tag, "count": n, "hidden": is_hidden_tag(tag)} for tag, n in rows]
+    return render_template(
+        "manage_tags.html",
+        used=[t for t in tags if t["count"]],
+        unused=[t for t in tags if not t["count"]],
+    )
+
+
+@app.route("/admin/manage-tags/add", methods=["POST"])
+@admin_required
+def add_saved_tags():
+    """Set up tags ahead of time so they're suggested (with consistent spelling) when tagging."""
+    tags = parse_tags(request.form.get("tags", ""))
+    if not tags:
+        flash("Type at least one tag.", "error")
+        return redirect(url_for("manage_tags"))
+    added, existed = [], []
+    with db() as conn:
+        for tag in tags:
+            spelling = existing_spelling(conn, tag)
+            conn.execute("INSERT OR IGNORE INTO saved_tags (tag) VALUES (?)", [spelling or tag])
+            (existed if spelling else added).append(spelling or tag)
+    if added:
+        flash(f"Added {', '.join(f'“{t}”' for t in added)}.", "ok")
+    if existed:
+        flash(f"Already in the list: {', '.join(f'“{t}”' for t in existed)}.", "ok")
+    return redirect(url_for("manage_tags"))
+
+
+@app.route("/admin/manage-tags/rename", methods=["POST"])
+@admin_required
+def rename_tag():
+    """Rename a tag on every photo (and in the saved list). Renaming onto an existing tag merges the two."""
+    old = request.form.get("old", "")
+    new = parse_tags(request.form.get("new", ""))
+    if not old or len(new) != 1:
+        flash("Type exactly one new name (no commas).", "error")
+        return redirect(url_for("manage_tags"))
+    new = new[0]
+
+    with db() as conn:
+        if new.lower() == old.lower():  # only the capitalisation changes
+            n = conn.execute("UPDATE photo_tags SET tag = ? WHERE tag = ?", [new, old]).rowcount
+            conn.execute("UPDATE saved_tags SET tag = ? WHERE tag = ?", [new, old])
+            flash(f"Renamed “{old}” to “{new}”{on_photos(n)}.", "ok")
+        else:
+            existing = existing_spelling(conn, new)
+            new = existing or new
+            # Photos that already have the new tag keep it; their copy of the old tag is dropped.
+            n = conn.execute("UPDATE OR IGNORE photo_tags SET tag = ? WHERE tag = ?", [new, old]).rowcount
+            conn.execute("DELETE FROM photo_tags WHERE tag = ?", [old])
+            conn.execute("UPDATE OR IGNORE saved_tags SET tag = ? WHERE tag = ?", [new, old])
+            conn.execute("DELETE FROM saved_tags WHERE tag = ?", [old])
+            if existing:
+                flash(f"Merged “{old}” into “{new}”{on_photos(n)}.", "ok")
+            else:
+                flash(f"Renamed “{old}” to “{new}”{on_photos(n)}.", "ok")
+
+    if n and is_hidden_tag(old) and not is_hidden_tag(new):
+        flash(f"Photos that were hidden by “{old}” are now visible to everyone.", "error")
+    elif n and is_hidden_tag(new) and not is_hidden_tag(old):
+        flash(f"Those photos are now hidden, because “{new}” hides photos.", "ok")
+    return redirect(url_for("manage_tags"))
+
+
+@app.route("/admin/manage-tags/delete", methods=["POST"])
+@admin_required
+def delete_tag():
+    """Remove a tag from every photo and from the saved list (the photos themselves are kept)."""
+    tag = request.form.get("tag", "")
+    with db() as conn:
+        n = conn.execute("DELETE FROM photo_tags WHERE tag = ?", [tag]).rowcount
+        conn.execute("DELETE FROM saved_tags WHERE tag = ?", [tag])
+    flash(f"Deleted the tag “{tag}”" + (f" from {photos_text(n)}." if n else "."), "ok")
+    if is_hidden_tag(tag) and n:
+        flash("Those photos are no longer hidden.", "error")
+    return redirect(url_for("manage_tags"))
 
 
 @app.route("/admin/mkdir/", defaults={"rel": ""}, methods=["POST"])

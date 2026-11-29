@@ -212,4 +212,24 @@
       }
     });
   }
+
+  // ---- Manage tags: filter the list as you type
+  const tagFilter = document.getElementById("tag-filter");
+  if (tagFilter) {
+    const rows = [...document.querySelectorAll(".tag-row")];
+    const none = document.getElementById("tag-filter-empty");
+    tagFilter.addEventListener("input", () => {
+      const q = tagFilter.value.trim().toLowerCase();
+      let shown = 0;
+      rows.forEach((row) => {
+        row.hidden = !row.dataset.name.includes(q);
+        if (!row.hidden) shown++;
+      });
+      none.hidden = shown > 0;
+      // Unfold "Not on any photos yet" when the search matches something inside it.
+      document.querySelectorAll(".unused-tags").forEach((d) => {
+        if (q) d.open = [...d.querySelectorAll(".tag-row")].some((r) => !r.hidden);
+      });
+    });
+  }
 })();

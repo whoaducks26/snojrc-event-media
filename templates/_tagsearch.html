@@ -11,10 +11,19 @@
   <button class="btn">Search</button>
 </form>
 
+{# Every tag used here, most-used first. Past the first 20 they fold away behind "Show all". #}
+{% set shown = 20 %}
+{% macro chip(tag, n) %}<a class="chip" href="{{ url_for('search', q=tag, folder=rel) }}">{{ tag }} <small>{{ n }}</small></a>{% endmacro %}
 {% if popular %}
 <div class="tag-cloud">
-  {% for tag, n in popular %}
-    <a class="chip" href="{{ url_for('search', q=tag, folder=rel) }}">{{ tag }} <small>{{ n }}</small></a>
-  {% endfor %}
+  {% for tag, n in popular[:shown] %}{{ chip(tag, n) }}{% endfor %}
+  {% if popular|length > shown %}
+  <details class="more-tags">
+    <summary>Show all {{ popular|length }} tags</summary>
+    <div class="tag-cloud">
+      {% for tag, n in popular[shown:] %}{{ chip(tag, n) }}{% endfor %}
+    </div>
+  </details>
+  {% endif %}
 </div>
 {% endif %}

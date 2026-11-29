@@ -4,14 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ site_name }}{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='logo.png') }}">
+  {# Brand fonts (JRFS Brand Guidelines): Bebas Neue for headings, Montserrat for everything else. #}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="{{ url_for('browse') }}">{{ site_name }}</a>
+    <a class="brand" href="{{ url_for('browse') }}">
+      <img src="{{ url_for('static', filename='logo.png') }}" alt="Jump Rope Federation Singapore" width="80" height="80">
+      <span>{{ site_name }}</span>
+    </a>
     {% if is_admin %}
       <div class="admin-status">
         <span class="badge">Admin</span>
+        <a href="{{ url_for('manage_tags') }}">Manage tags</a>
         <form method="post" action="{{ url_for('logout') }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <button class="link">Log out</button>
@@ -35,7 +44,8 @@
   </datalist>
 
   <footer>
-    {% if not is_admin %}<a href="{{ url_for('login', next=request.path) }}">Admin login</a>{% endif %}
+    Jump Rope Federation Singapore
+    {% if not is_admin %} · <a href="{{ url_for('login', next=request.path) }}">Admin login</a>{% endif %}
   </footer>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>

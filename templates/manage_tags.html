@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Manage tags · {{ site_name }}{% endblock %}
+{% block content %}
+
+{% macro tag_row(t) %}
+  <li class="tag-row" data-name="{{ t.name|lower }}">
+    <div class="tag-row-info">
+      {% if t.count %}
+        <a class="chip" href="{{ url_for('search', q=t.name) }}" title="See these photos">{{ t.name }}</a>
+        <span class="tag-row-count">{{ t.count }} photo{{ '' if t.count == 1 else 's' }}</span>
+      {% else %}
+        <span class="chip">{{ t.name }}</span>
+      {% endif %}
+      {% if t.hidden %}<span class="hides-label">Hides photos</span>{% endif %}
+    </div>
+
+    <form method="post" action="{{ url_for('rename_tag') }}" class="tag-row-rename">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="old" value="{{ t.name }}">
+      <input name="new" value="{{ t.name }}" required list="tag-options" autocomplete="off" aria-label="New name for {{ t.name }}">
+      <button class="btn secondary">Rename</button>
+    </form>
+
+    {% if t.count %}
+      {% set question = "Remove the tag “" ~ t.name ~ "” from " ~ t.count ~ " photo(s)? The photos themselves are kept."
+                        ~ (" Its photos will become visible to everyone." if t.hidden else "") %}
+    {% else %}
+      {% set question = "Delete the tag “" ~ t.name ~ "”? It will stop being suggested." %}
+    {% endif %}
+    <form method="post" action="{{ url_for('delete_tag') }}" onsubmit='return confirm({{ question|tojson }})'>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="tag" value="{{ t.name }}">
+      <button class="btn danger">Delete</button>
+    </form>
+  </li>
+{% endmacro %}
+
+<nav class="crumbs"><a href="{{ url_for('browse') }}">All events</a></nav>
+<div class="heading">
+  <h1>Manage tags</h1>
+</div>
+
+<form method="post" action="{{ url_for('add_saved_tags') }}" class="card add-tags">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="new-tags">Add tags</label>
+  <p class="hint">
+    Set tags up ahead of time so everyone picks the same spelling when tagging photos. Separate several with commas.
+    They're suggested when tagging, and join the list below once a photo has them.
+  </p>
+  <div class="add-tags-row">
+    <input id="new-tags" name="tags" required autocomplete="off" placeholder="e.g. Singapore, China, Day 1">
+    <button class="btn">Add</button>
+  </div>
+</form>
+
+{% if used or unused %}
+<p class="summary">
+  {{ used|length }} tag{{ '' if used|length == 1 else 's' }} on photos. Renaming a tag to one that already exists merges them,
+  which is handy for fixing typos. Deleting a tag only removes the tag; the photos stay.
+</p>
+
+<input id="tag-filter" class="tag-filter" placeholder="Find a tag…" autocomplete="off" aria-label="Find a tag">
+
+{% if used %}
+<ul class="tag-list">
+  {% for t in used %}{{ tag_row(t) }}{% endfor %}
+</ul>
+{% else %}
+<p class="empty">No photos have tags yet.</p>
+{% endif %}
+
+{% if unused %}
+{# Tags that exist (and are suggested) but aren't on any photo, folded away so the main list stays about photos. #}
+<details class="unused-tags">
+  <summary>Not on any photos yet ({{ unused|length }})</summary>
+  <ul class="tag-list">
+    {% for t in unused %}{{ tag_row(t) }}{% endfor %}
+  </ul>
+</details>
+{% endif %}
+
+<p class="empty" id="tag-filter-empty" hidden>No tags match.</p>
+{% else %}
+<p class="empty">No tags yet. Add some above, add tags when uploading photos, or tick photos in a folder and use <strong>Add tags</strong>.</p>
+{% endif %}
+
+{% endblock %}
