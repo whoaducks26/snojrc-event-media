@@ -1,0 +1,72 @@
+{# Photo grid with selection, bulk download, admin tagging, and the full-size viewer.
+   Needs: images, base (folder the zip is relative to), show_folder (label each photo with its folder) #}
+<form id="select-form" method="post" action="{{ url_for('download_selected') }}">
+  <input type="hidden" name="base" value="{{ base }}">
+  <input type="hidden" name="next" value="{{ request.full_path }}">
+  <div class="toolbar">
+    <label><input type="checkbox" id="select-all"> Select all</label>
+    <div class="toolbar-actions">
+      {% if is_admin %}
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="tags" placeholder="Tags, e.g. Singapore, Day 1" list="tag-options" autocomplete="off" aria-label="Tags">
+        {# Listed first, so pressing Enter in the tags box adds tags rather than downloading. #}
+        <button class="btn secondary" formaction="{{ url_for('edit_tags') }}" name="action" value="add" data-needs-selection disabled>Add tags</button>
+        <button class="btn secondary" formaction="{{ url_for('edit_tags') }}" name="action" value="remove" data-needs-selection disabled>Remove tags</button>
+      {% endif %}
+      <button class="btn" data-needs-selection disabled>Download selected (<span id="sel-count">0</span>)</button>
+    </div>
+  </div>
+
+  <div class="photo-grid">
+    {% for img in images %}
+    <figure class="photo"
+            data-name="{{ img.name }}"
+            data-rel="{{ img.rel }}"
+            {% if show_folder %}data-folder="{{ img.folder }}"{% endif %}
+            data-tags='{{ img.tags|tojson }}'
+            data-preview="{{ url_for('thumb', size='preview', rel=img.rel) }}"
+            data-download="{{ url_for('original', rel=img.rel, dl=1) }}"
+            data-delete="{{ url_for('delete', rel=img.rel) }}">
+      <img loading="lazy" src="{{ url_for('thumb', size='thumb', rel=img.rel) }}" alt="{{ img.name }}">
+      <label class="pick" title="Select"><input type="checkbox" name="files" value="{{ img.rel }}"></label>
+      {% if show_folder %}<figcaption>{{ img.folder }}</figcaption>{% endif %}
+      {% if is_admin %}
+        <span class="tag-badge"{% if not img.tags %} hidden{% endif %}>{{ img.tags|length }} tag{{ '' if img.tags|length == 1 else 's' }}</span>
+        <span class="hidden-badge" title="Only shown when someone searches {{ hidden_tags|join(' or ') }}"{% if not img.hidden %} hidden{% endif %}>Hidden</span>
+      {% endif %}
+    </figure>
+    {% endfor %}
+  </div>
+</form>
+
+<div id="lightbox" hidden data-search="{{ url_for('search') }}"
+     {% if is_admin %}data-tags-url="{{ url_for('edit_tags') }}" data-csrf="{{ csrf }}" data-hidden-tags='{{ hidden_tags|tojson }}'{% endif %}>
+  <button class="lb-btn lb-close" aria-label="Close">&times;</button>
+  <div class="lb-stage">
+    <button class="lb-btn lb-prev" aria-label="Previous">&#8249;</button>
+    <img alt="">
+    <button class="lb-btn lb-next" aria-label="Next">&#8250;</button>
+  </div>
+  <div class="lb-bar">
+    <div class="lb-info">
+      <span class="lb-name"></span>
+      <div class="lb-tags"></div>
+      {% if is_admin %}
+      <form class="lb-tag-form">
+        <input name="tags" placeholder="Add tags, e.g. China" list="tag-options" autocomplete="off" aria-label="Add tags">
+        <button class="btn secondary">Add</button>
+      </form>
+      {% endif %}
+    </div>
+    <div class="lb-actions">
+      <a class="btn lb-download" href="#">Download</a>
+      {% if is_admin %}
+      <form method="post" class="lb-delete" onsubmit="return confirm('Delete this photo?')">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="btn danger">Delete</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>

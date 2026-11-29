@@ -29,6 +29,11 @@
     {% block content %}{% endblock %}
   </main>
 
+  {# Autocomplete for every tag box on the page. #}
+  <datalist id="tag-options">
+    {% for tag in all_tags() %}<option value="{{ tag }}">{% endfor %}
+  </datalist>
+
   <footer>
     {% if not is_admin %}<a href="{{ url_for('login', next=request.path) }}">Admin login</a>{% endif %}
   </footer>

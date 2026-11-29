@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{% if query %}“{{ query }}” · {% endif %}Search · {{ site_name }}{% endblock %}
+{% block content %}
+
+<nav class="crumbs">
+  <a href="{{ url_for('browse') }}">All events</a>
+  {% for name, path in crumbs %}
+    <span class="sep">/</span>
+    <a href="{{ url_for('browse', rel=path) }}">{{ name }}</a>
+  {% endfor %}
+</nav>
+
+<div class="heading">
+  <h1>{% if tags %}Tagged “{{ query }}”{% else %}Search tags{% endif %}</h1>
+</div>
+
+{% if tags %}
+<p class="summary">
+  {{ images|length }} photo{{ '' if images|length == 1 else 's' }}
+  {% if tags|length > 1 %}with all of these tags{% endif %}
+  in {{ title }}.
+  {% if rel %}<a href="{{ url_for('search', q=query) }}">Search all events instead</a>{% endif %}
+</p>
+{% endif %}
+
+{% include "_tagsearch.html" %}
+
+{% if images %}
+  {% with base=rel, show_folder=true %}{% include "_photos.html" %}{% endwith %}
+{% elif tags %}
+  <p class="empty">No photos with {{ 'that tag' if tags|length == 1 else 'all of those tags' }} {{ 'in ' ~ title if rel else 'yet' }}.</p>
+{% endif %}
+
+{% endblock %}

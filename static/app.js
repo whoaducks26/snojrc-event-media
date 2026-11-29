@@ -1,15 +1,15 @@
 (() => {
-  // ---- Select photos + download selected as zip
+  // ---- Select photos, then download them as a zip (or, for admins, tag them)
   const selectForm = document.getElementById("select-form");
   if (selectForm) {
     const boxes = [...selectForm.querySelectorAll('input[name="files"]')];
     const all = document.getElementById("select-all");
-    const button = document.getElementById("dl-selected");
+    const buttons = selectForm.querySelectorAll("[data-needs-selection]");
     const count = document.getElementById("sel-count");
     const update = () => {
       const n = boxes.filter((b) => b.checked).length;
       count.textContent = n;
-      button.disabled = n === 0;
+      buttons.forEach((b) => (b.disabled = n === 0));
       all.checked = n === boxes.length;
       all.indeterminate = n > 0 && n < boxes.length;
       boxes.forEach((b) => b.closest(".photo").classList.toggle("selected", b.checked));
@@ -28,17 +28,85 @@
   if (lb && photos.length) {
     const img = lb.querySelector("img");
     const name = lb.querySelector(".lb-name");
+    const tagList = lb.querySelector(".lb-tags");
+    const tagForm = lb.querySelector(".lb-tag-form");
     const download = lb.querySelector(".lb-download");
     const del = lb.querySelector(".lb-delete");
+    const canEdit = Boolean(lb.dataset.tagsUrl);
     let current = 0;
+
+    const renderTags = () => {
+      const tags = JSON.parse(photos[current].dataset.tags || "[]");
+      tagList.replaceChildren(
+        ...tags.map((tag) => {
+          const chip = document.createElement("span");
+          chip.className = "chip";
+          const link = document.createElement("a");
+          link.href = `${lb.dataset.search}?q=${encodeURIComponent(tag)}`;
+          link.textContent = tag;
+          link.title = `All photos tagged “${tag}”`;
+          chip.append(link);
+          if (canEdit) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "chip-remove";
+            remove.textContent = "×";
+            remove.title = `Remove “${tag}”`;
+            remove.addEventListener("click", () => editTags("remove", tag));
+            chip.append(remove);
+          }
+          return chip;
+        })
+      );
+      if (!tags.length && !canEdit) tagList.textContent = "No tags";
+    };
+
+    // Admin: change this photo's tags without leaving the viewer.
+    const editTags = async (action, tags) => {
+      const photo = photos[current];
+      const data = new FormData();
+      data.append("csrf", lb.dataset.csrf);
+      data.append("action", action);
+      data.append("files", photo.dataset.rel);
+      data.append("tags", tags);
+      const res = await fetch(lb.dataset.tagsUrl, {
+        method: "POST",
+        body: data,
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+      if (!res.ok) return alert("Could not save tags. Try reloading the page.");
+      const updated = (await res.json()).tags[photo.dataset.rel] || [];
+      photo.dataset.tags = JSON.stringify(updated);
+      const badge = photo.querySelector(".tag-badge");
+      if (badge) {
+        badge.hidden = !updated.length;
+        badge.textContent = `${updated.length} tag${updated.length === 1 ? "" : "s"}`;
+      }
+      const hiddenTags = JSON.parse(lb.dataset.hiddenTags || "[]").map((t) => t.toLowerCase());
+      const hiddenBadge = photo.querySelector(".hidden-badge");
+      if (hiddenBadge) hiddenBadge.hidden = !updated.some((t) => hiddenTags.includes(t.toLowerCase()));
+      if (photos[current] === photo) renderTags();
+    };
+
+    if (tagForm) {
+      tagForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const input = tagForm.querySelector("input");
+        if (!input.value.trim()) return;
+        await editTags("add", input.value);
+        input.value = "";
+      });
+    }
 
     const show = (i) => {
       current = (i + photos.length) % photos.length;
       const d = photos[current].dataset;
       img.src = d.preview;
-      name.textContent = `${d.name} (${current + 1} of ${photos.length})`;
+      const where = d.folder ? `${d.folder} / ` : "";
+      name.textContent = `${where}${d.name} (${current + 1} of ${photos.length})`;
       download.href = d.download;
       if (del) del.action = d.delete;
+      renderTags();
       lb.hidden = false;
       document.body.classList.add("no-scroll");
     };
@@ -52,10 +120,12 @@
     lb.querySelector(".lb-prev").addEventListener("click", () => show(current - 1));
     lb.querySelector(".lb-next").addEventListener("click", () => show(current + 1));
     lb.querySelector(".lb-close").addEventListener("click", close);
-    lb.addEventListener("click", (e) => { if (e.target === lb) close(); });
+    const stage = lb.querySelector(".lb-stage");
+    lb.addEventListener("click", (e) => { if (e.target === lb || e.target === stage) close(); });
     document.addEventListener("keydown", (e) => {
       if (lb.hidden) return;
       if (e.key === "Escape") close();
+      else if (e.target.matches("input")) return; // arrow keys move the cursor while typing a tag
       else if (e.key === "ArrowLeft") show(current - 1);
       else if (e.key === "ArrowRight") show(current + 1);
     });
@@ -79,11 +149,13 @@
     const bar = uploadForm.querySelector("progress");
     const status = uploadForm.querySelector(".upload-status");
     const csrf = uploadForm.querySelector('input[name="csrf"]').value;
+    const tagsInput = uploadForm.querySelector('input[name="tags"]');
 
     const sendBatch = (files, onProgress) =>
       new Promise((resolve, reject) => {
         const data = new FormData();
         data.append("csrf", csrf);
+        data.append("tags", tagsInput.value);
         files.forEach((f) => data.append("photos", f));
         const xhr = new XMLHttpRequest();
         xhr.open("POST", uploadForm.action);

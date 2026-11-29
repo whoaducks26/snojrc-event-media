@@ -19,6 +19,9 @@
   {% endif %}
 </div>
 
+{# Only worth showing once photos have been tagged. #}
+{% if searchable %}{% include "_tagsearch.html" %}{% endif %}
+
 {% if is_admin %}
 <section class="admin-panel card">
   <form method="post" action="{{ url_for('make_folder', rel=rel) }}" class="row">
@@ -31,6 +34,7 @@
   <form id="upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('upload', rel=rel) }}" class="row">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="file" name="photos" multiple accept=".jpg,.jpeg,.png,.gif,.webp" required>
+    <input name="tags" placeholder="Tags for these photos (optional), e.g. Singapore" list="tag-options" autocomplete="off" aria-label="Tags for these photos">
     <button class="btn">Upload photos</button>
     <progress max="1" value="0" hidden></progress>
     <span class="upload-status"></span>
@@ -66,43 +70,9 @@
 {% endif %}
 
 {% if images %}
-<form id="select-form" method="post" action="{{ url_for('download_zip', rel=rel) }}">
-  <div class="toolbar">
-    <label><input type="checkbox" id="select-all"> Select all</label>
-    <button class="btn" id="dl-selected" disabled>Download selected (<span id="sel-count">0</span>)</button>
-  </div>
-  <div class="photo-grid">
-    {% for img in images %}
-    <figure class="photo"
-            data-name="{{ img.name }}"
-            data-preview="{{ url_for('thumb', size='preview', rel=img.rel) }}"
-            data-download="{{ url_for('original', rel=img.rel, dl=1) }}"
-            data-delete="{{ url_for('delete', rel=img.rel) }}">
-      <img loading="lazy" src="{{ url_for('thumb', size='thumb', rel=img.rel) }}" alt="{{ img.name }}">
-      <label class="pick" title="Select"><input type="checkbox" name="files" value="{{ img.name }}"></label>
-    </figure>
-    {% endfor %}
-  </div>
-</form>
+  {% with base=rel, show_folder=false %}{% include "_photos.html" %}{% endwith %}
 {% elif not folders %}
   <p class="empty">{{ 'No events yet.' if not rel else 'No photos here yet.' }}</p>
 {% endif %}
-
-<div id="lightbox" hidden>
-  <button class="lb-btn lb-close" aria-label="Close">&times;</button>
-  <button class="lb-btn lb-prev" aria-label="Previous">&#8249;</button>
-  <img alt="">
-  <button class="lb-btn lb-next" aria-label="Next">&#8250;</button>
-  <div class="lb-bar">
-    <span class="lb-name"></span>
-    <a class="btn lb-download" href="#">Download</a>
-    {% if is_admin %}
-    <form method="post" class="lb-delete" onsubmit="return confirm('Delete this photo?')">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="btn danger">Delete</button>
-    </form>
-    {% endif %}
-  </div>
-</div>
 
 {% endblock %}

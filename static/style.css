@@ -89,23 +89,62 @@ input[type=text], input:not([type]), input[type=password] {
 .login { max-width: 360px; margin: 40px auto; padding: 24px; display: grid; gap: 10px; }
 .login h1 { margin: 0 0 6px; font-size: 1.3rem; }
 
+/* Tags */
+.tag-search { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.tag-search input { flex: 1 1 220px; }
+.tag-search select { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-width: 100%; }
+.tag-cloud { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px;
+  background: #e8edf6; color: var(--accent); font-size: .85rem; text-decoration: none;
+}
+.chip a { color: inherit; text-decoration: none; }
+.chip small { color: var(--muted); }
+a.chip:hover, .chip a:hover { text-decoration: underline; }
+.chip-remove { border: 0; background: none; color: inherit; font-size: 1rem; line-height: 1; padding: 0 0 0 2px; cursor: pointer; opacity: .7; }
+.chip-remove:hover { opacity: 1; }
+.summary { color: var(--muted); margin: -8px 0 14px; }
+.toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.toolbar-actions input { min-width: 200px; }
+.photo figcaption, .photo .tag-badge {
+  position: absolute; bottom: 6px; font-size: .72rem; color: #fff; background: rgba(0,0,0,.6);
+  padding: 2px 6px; border-radius: 4px; pointer-events: none;
+}
+.photo figcaption { left: 6px; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo .tag-badge { right: 6px; }
+.photo .hidden-badge {
+  position: absolute; top: 6px; right: 6px; font-size: .72rem; font-weight: 700; color: #1c2230;
+  background: #f5b301; padding: 2px 6px; border-radius: 4px; pointer-events: none;
+}
+.photo:has(.hidden-badge:not([hidden])) img { opacity: .55; }
+.photo figcaption ~ .tag-badge { bottom: 28px; }
+
+/* Full-size viewer */
 #lightbox {
-  position: fixed; inset: 0; z-index: 50; background: rgba(10,12,18,.94);
-  display: grid; place-items: center; padding: 50px 56px 80px;
+  position: fixed; inset: 0; z-index: 50; background: rgba(10,12,18,.95);
+  display: flex; flex-direction: column;
 }
 #lightbox[hidden] { display: none; }
-#lightbox > img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.lb-btn { position: absolute; background: none; border: 0; color: #fff; font-size: 2.6rem; line-height: 1; cursor: pointer; padding: 8px 12px; opacity: .8; }
+.lb-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 50px 56px 10px; }
+.lb-stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lb-btn { position: absolute; z-index: 1; background: none; border: 0; color: #fff; font-size: 2.6rem; line-height: 1; cursor: pointer; padding: 8px 12px; opacity: .8; }
 .lb-btn:hover { opacity: 1; }
 .lb-close { top: 6px; right: 10px; }
 .lb-prev { left: 4px; top: 50%; transform: translateY(-50%); }
 .lb-next { right: 4px; top: 50%; transform: translateY(-50%); }
-.lb-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 14px 16px; color: #ddd; }
+.lb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px 16px; color: #ddd; }
 .lb-bar form { margin: 0; }
+.lb-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 280px; }
 .lb-name { font-size: .9rem; overflow-wrap: anywhere; }
+.lb-tags { display: flex; flex-wrap: wrap; gap: 6px; font-size: .85rem; color: #999; }
+.lb-tags .chip { background: rgba(255,255,255,.14); color: #fff; }
+.lb-tag-form { display: flex; gap: 6px; max-width: 360px; }
+.lb-tag-form input { flex: 1; background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.25); color: #fff; }
+.lb-actions { display: flex; gap: 10px; }
 
 @media (max-width: 520px) {
   .photo-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px; }
-  #lightbox { padding: 50px 8px 90px; }
-  .lb-prev, .lb-next { top: auto; bottom: 10px; transform: none; }
+  .lb-stage { padding: 50px 8px 6px; }
+  .lb-prev, .lb-next { top: auto; bottom: 0; transform: none; }
+  .toolbar-actions input { min-width: 0; flex: 1 1 100%; }
 }

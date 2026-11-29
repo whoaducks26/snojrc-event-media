@@ -1,0 +1,20 @@
+{# Tag search box + the most used tags. Needs: rel, title, popular, (optional) query #}
+<form class="tag-search" method="get" action="{{ url_for('search') }}">
+  <input name="q" value="{{ query or '' }}" required autocomplete="off" list="tag-options"
+         placeholder="Search tags, e.g. Singapore" aria-label="Search tags">
+  {% if rel %}
+  <select name="folder" aria-label="Where to search">
+    <option value="{{ rel }}" selected>In {{ title }}</option>
+    <option value="">All events</option>
+  </select>
+  {% endif %}
+  <button class="btn">Search</button>
+</form>
+
+{% if popular %}
+<div class="tag-cloud">
+  {% for tag, n in popular %}
+    <a class="chip" href="{{ url_for('search', q=tag, folder=rel) }}">{{ tag }} <small>{{ n }}</small></a>
+  {% endfor %}
+</div>
+{% endif %}
